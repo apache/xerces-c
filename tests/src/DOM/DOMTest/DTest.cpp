@@ -27,7 +27,12 @@
  *
  */
 
+#if HAVE_CONFIG_H
+#  include <config.h>
+#endif
+
 #include <cstdio>
+#include <string>
 #include "DTest.h"
 #include <xercesc/util/PlatformUtils.hpp>
 #include <xercesc/util/XMLException.hpp>
@@ -5709,6 +5714,21 @@ bool DOMTest::testScanner(XercesDOMParser* parser) {
         OK = false; \
     }
 
+#if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
+// Counts the blocks handed out and returned
+class CountingMemoryManager : public MemoryManager
+{
+public:
+    CountingMemoryManager() : fAllocated(0), fDeallocated(0) {}
+    virtual MemoryManager* getExceptionMemoryManager() { return XMLPlatformUtils::fgMemoryManager; }
+    virtual void* allocate(XMLSize_t size) { ++fAllocated; return ::operator new(size); }
+    virtual void deallocate(void* p) { if (p) { ++fDeallocated; ::operator delete(p); } }
+
+    unsigned fAllocated;
+    unsigned fDeallocated;
+};
+#endif
+
 bool DOMTest::testUtilFunctions()
 {
     bool OK = true;
@@ -6079,6 +6099,76 @@ bool DOMTest::testUtilFunctions()
         OK = false;
     }
     XMLString::release(&bytes2);
+
+    // XMLString::transcode of strings long enough to need several conversion
+    // rounds (some transcoders convert a few hundred characters at a time)
+    const XMLSize_t lengths[] = { 0, 1, 511, 512, 513, 1500, 100000 };
+    for (size_t n = 0; n < sizeof(lengths) / sizeof(lengths[0]); ++n) {
+        std::string src;
+        for (XMLSize_t i = 0; i < lengths[n]; ++i)
+            src += (char)('a' + i % 26);
+        XMLCh* wide = XMLString::transcode(src.c_str());
+        char* back = XMLString::transcode(wide);
+        if (XMLString::stringLen(wide) != lengths[n] || src != back) {
+            fprintf(stderr, "XMLString::transcode round trip of %u characters failed at line %i\n",
+                    (unsigned)lengths[n], __LINE__);
+            OK = false;
+        }
+        XMLString::release(&back);
+        XMLString::release(&wide);
+    }
+
+    // Characters that take more than one byte in the local code page make the
+    // result outgrow its first allocation; skipped where U+00E9 does not round-trip
+    const XMLCh eAcute[] = { 0x00E9, chNull };
+    char* probe = 0;
+    XMLCh* probeBack = 0;
+    try {
+        probe = XMLString::transcode(eAcute);
+        probeBack = XMLString::transcode(probe);
+    }
+    catch (const XMLException&) {}      // some transcoders throw instead of substituting
+    if (probeBack && XMLString::equals(probeBack, eAcute)) {
+        for (size_t n = 0; n < sizeof(lengths) / sizeof(lengths[0]); ++n) {
+            XMLCh* wide = new XMLCh[lengths[n] + 1];
+            for (XMLSize_t i = 0; i < lengths[n]; ++i)
+                wide[i] = (i % 3) ? (XMLCh)(chLatin_a + i % 26) : (XMLCh)0x00E9;
+            wide[lengths[n]] = chNull;
+            char* narrow = XMLString::transcode(wide);
+            XMLCh* back = XMLString::transcode(narrow);
+            if (!XMLString::equals(back, wide)) {
+                fprintf(stderr, "XMLString::transcode round trip of %u non-ASCII characters failed at line %i\n",
+                        (unsigned)lengths[n], __LINE__);
+                OK = false;
+            }
+            XMLString::release(&back);
+            XMLString::release(&narrow);
+            delete[] wide;
+        }
+
+#if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
+        // The macOS transcoder must free through the caller's memory manager,
+        // and grow its result geometrically instead of once per 512 characters
+        CountingMemoryManager counter;
+        XMLCh* wide = new XMLCh[100001];
+        for (XMLSize_t i = 0; i < 100000; ++i)
+            wide[i] = (i % 3) ? (XMLCh)(chLatin_a + i % 26) : (XMLCh)0x00E9;
+        wide[100000] = chNull;
+        char* narrow = XMLString::transcode(wide, &counter);
+        XMLCh* back = XMLString::transcode(narrow, &counter);
+        bool roundTrip = XMLString::equals(back, wide);
+        XMLString::release(&back, &counter);
+        XMLString::release(&narrow, &counter);
+        delete[] wide;
+        if (!roundTrip || counter.fAllocated != counter.fDeallocated || counter.fAllocated > 10) {
+            fprintf(stderr, "XMLString::transcode with a memory manager: %u allocated, %u freed, line %i\n",
+                    counter.fAllocated, counter.fDeallocated, __LINE__);
+            OK = false;
+        }
+#endif
+    }
+    XMLString::release(&probeBack);
+    XMLString::release(&probe);
 
     return OK;
 }
