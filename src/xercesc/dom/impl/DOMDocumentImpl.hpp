@@ -34,6 +34,7 @@
 #include <xercesc/util/RefArrayOf.hpp>
 #include <xercesc/util/RefStackOf.hpp>
 #include <xercesc/util/RefHash2KeysTableOf.hpp>
+#include <xercesc/util/RefHashTableOf.hpp>
 #include <xercesc/util/StringPool.hpp>
 #include <xercesc/util/KeyRefPair.hpp>
 #include <xercesc/util/XMLChar.hpp>
@@ -176,6 +177,22 @@ public:
     //
     virtual void                 changed();
     virtual int                  changes() const;
+
+    //
+    // Where a long child list (getChildNodes) was last read, so that the usual
+    // "for (i = 0; i < list->getLength(); ++i) list->item(i)" loop is linear
+    // instead of quadratic.  Kept per parent node; DOMParentNode::changed()
+    // forgets it whenever the children change, and release() below when the
+    // node's storage is put up for reuse.
+    //
+    struct ChildListPosition : public XMemory {
+        XMLSize_t  fIndex;    // index of fNode
+        DOMNode*   fNode;     // 0 until a node has been read
+        XMLSize_t  fLength;   // 0 until counted (cached lists are never empty)
+    };
+    // parent's position; if it has none, a new one when create is true, else 0
+    ChildListPosition*           getChildListPosition(const DOMNode* parent, bool create);
+    void                         forgetChildListPosition(const DOMNode* parent);
 
     /**
      * Sets whether the DOM implementation performs error checking
@@ -357,6 +374,8 @@ protected:
 
     int                   fChanges;
     bool                  errorChecking;    // Bypass error checking.
+
+    RefHashTableOf<ChildListPosition, PtrHasher>* fChildListPositions;
 
 };
 

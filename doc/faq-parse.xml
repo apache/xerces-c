@@ -173,7 +173,9 @@ catch (const XMLException&amp; toCatch) {
 
       <p>The same rules apply to &XercesCName; DOM documents. Multiple document
         instances may be concurrently accessed from different threads, but any given
-        document instance can only be accessed by one thread at a time.</p>
+        document instance can only be accessed by one thread at a time. This also
+        applies to threads that only read the document: some read operations, such as
+        DOMNodeList::item() and getLength(), update caches held by the document.</p>
 
       <p>The application also needs to guarantee that the
          XMLPlatformUtils::Initialize() and XMLPlatformUtils::Terminate()

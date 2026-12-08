@@ -71,6 +71,7 @@ bool testAttr(DOMDocument* document);
 bool testCDATASection(DOMDocument* document);
 bool testCharacterData(DOMDocument* document);
 bool testChildNodeList(DOMDocument* document);
+bool testLongChildNodeList();
 bool testComment(DOMDocument* document);
 bool testDeepNodeList(DOMDocument* document);
 

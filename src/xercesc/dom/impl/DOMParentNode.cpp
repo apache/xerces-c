@@ -74,9 +74,13 @@ const DOMNodeImpl* DOMParentNode::getContainingNodeImpl() const {
     return p->getNodeImpl();
 }
 
+// Every change to a parent's child links calls this (insertBefore, removeChild,
+// appendChildFast); the child list caches rely on it.
 void DOMParentNode::changed()
 {
-  ((DOMDocumentImpl*)fOwnerDocument)->changed();
+  DOMDocumentImpl* doc = (DOMDocumentImpl*)fOwnerDocument;
+  doc->changed();
+  doc->forgetChildListPosition(fContainingNode);
 }
 
 
@@ -393,6 +397,9 @@ DOMNode * DOMParentNode::appendChildFast(DOMNode *newChild)
     // Attach up
     castToNodeImpl(newChild)->fOwnerNode = getContainingNode();
     castToNodeImpl(newChild)->isOwned(true);
+
+    // Invalidate cached node lists (a parser filter may have read them)
+    changed();
 
     // Attach before and after
     // Note: fFirstChild.previousSibling == lastChild!!

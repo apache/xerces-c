@@ -107,7 +107,8 @@ DOMDocumentImpl::DOMDocumentImpl(DOMImplementation* domImpl, MemoryManager* cons
       fMemoryManager(manager),
       fDOMImplementation(domImpl),
       fChanges(0),
-      errorChecking(true)
+      errorChecking(true),
+      fChildListPositions(0)
 {
     fNameTable = (DOMStringPoolEntry**)allocate (
       sizeof (DOMStringPoolEntry*) * fNameTableSize);
@@ -150,7 +151,8 @@ DOMDocumentImpl::DOMDocumentImpl(const XMLCh *fNamespaceURI,
       fMemoryManager(manager),
       fDOMImplementation(domImpl),
       fChanges(0),
-      errorChecking(true)
+      errorChecking(true),
+      fChildListPositions(0)
 {
     fNameTable = (DOMStringPoolEntry**)allocate (
       sizeof (DOMStringPoolEntry*) * fNameTableSize);
@@ -221,6 +223,8 @@ DOMDocumentImpl::~DOMDocumentImpl()
 
     if (fUserDataTable)
         delete fUserDataTable;//fUserDataTable->cleanup();
+
+    delete fChildListPositions;
 
     if (fRecycleNodePtr) {
         fRecycleNodePtr->deleteAllElements();
@@ -761,6 +765,32 @@ void            DOMDocumentImpl::changed()
 
 int             DOMDocumentImpl::changes() const{
     return fChanges;
+}
+
+DOMDocumentImpl::ChildListPosition*
+DOMDocumentImpl::getChildListPosition(const DOMNode* parent, bool create)
+{
+    ChildListPosition* pos = fChildListPositions ? fChildListPositions->get(parent) : 0;
+    if (pos || !create)
+        return pos;
+
+    if (!fChildListPositions)
+        fChildListPositions = new (fMemoryManager)
+            RefHashTableOf<ChildListPosition, PtrHasher>(109, true, fMemoryManager);
+    pos = new (fMemoryManager) ChildListPosition();   // all zero: nothing known
+    Janitor<ChildListPosition> janPos(pos);
+    fChildListPositions->put((void*)parent, pos);
+    janPos.orphan();
+    return pos;
+}
+
+void DOMDocumentImpl::forgetChildListPosition(const DOMNode* parent)
+{
+    ChildListPosition* pos = getChildListPosition(parent, false);
+    if (pos) {
+        pos->fNode = 0;
+        pos->fLength = 0;
+    }
 }
 
 
@@ -1467,6 +1497,10 @@ void DOMDocumentImpl::releaseDocNotifyUserData(DOMNode* object)
 
 void DOMDocumentImpl::release(DOMNode* object, DOMMemoryManager::NodeObjectType type)
 {
+    // The storage is reused for a new node, which must not see this one's
+    // cached child list position
+    forgetChildListPosition(object);
+
     if (!fRecycleNodePtr)
         fRecycleNodePtr = new (fMemoryManager) RefArrayOf<DOMNodePtr> (15, fMemoryManager);
 
