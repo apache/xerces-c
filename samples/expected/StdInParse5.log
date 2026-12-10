@@ -1,0 +1,8 @@
+
+Error at (file stdin, line 4, char 25): value 'NaN' must be greater than or equal to minInclusive facet value '1'
+
+Error at (file stdin, line 5, char 25): value 'NaN' must be less than or equal to maxInclusive facet value '10'
+
+Error at (file stdin, line 6, char 25): value 'NaN' must be greater than or equal to minInclusive facet value '1'
+
+Error at (file stdin, line 7, char 25): value 'NaN' must be less than or equal to maxInclusive facet value '10'
