@@ -33,6 +33,7 @@ EXTRA_DIST =                        CMakeLists.txt \
                                     data/personal-schema.xml \
                                     data/nan-facets.xml \
                                     data/nan-facets.xsd \
+                                    data/nan-facets-inclusive.xml \
                                     data/redirect.dtd \
                                     data/long.xml \
                                     expected \
@@ -165,6 +166,7 @@ TESTS =					scripts/SAXCount \
 					scripts/StdInParse2 \
 					scripts/StdInParse3 \
 					scripts/StdInParse4 \
+					scripts/StdInParse5 \
 					scripts/PParse \
 					scripts/PParse1 \
 					scripts/PParse2 \
@@ -185,4 +187,5 @@ XFAIL_TESTS =				scripts/SAXCount \
 					scripts/PParse \
 					scripts/EnumVal \
 					scripts/SEnumVal \
-					scripts/StdInParse4
+					scripts/StdInParse4 \
+					scripts/StdInParse5
