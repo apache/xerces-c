@@ -27,7 +27,12 @@
  *
  */
 
+#if HAVE_CONFIG_H
+#	include <config.h>
+#endif
+
 #include <cstdio>
+#include <string>
 #include "DTest.h"
 #include <xercesc/util/PlatformUtils.hpp>
 #include <xercesc/util/XMLException.hpp>
@@ -42,6 +47,12 @@
 #include <xercesc/dom/DOMLSParserFilter.hpp>
 #include <xercesc/framework/MemBufInputSource.hpp>
 #include <xercesc/validators/common/CMStateSet.hpp>
+#include "xercesc/dom/impl/DOMDocumentImpl.hpp"
+#if !XERCES_USE_MUTEXMGR_NOTHREAD
+#include <atomic>
+#include <thread>
+#include <vector>
+#endif
 
 #define UNUSED(x) { if(x!=0){} }
 
@@ -886,6 +897,7 @@ int main(int /*argc*/, char ** /*argv*/)
          OK &= test.testCDATASection(d);
          OK &= test.testCharacterData(d);
          OK &= test.testChildNodeList(d);
+         OK &= test.testLongChildNodeList();
          OK &= test.testComment(d);
          OK &= test.testDeepNodeList(d);
          OK &= test.testDocument(d);
@@ -1957,6 +1969,285 @@ bool DOMTest::testChildNodeList(DOMDocument* document)
 
     if (!OK)
         printf("\n*****The ChildNodeList method calls listed above failed, all others worked correctly.*****\n");
+    return OK;
+}
+
+
+// Reads parent's child list forwards, backwards, in a scattered order and past
+// its end, and compares every answer with the sibling links.
+static bool childListMatchesSiblings(DOMNode* parent, int line)
+{
+    DOMNodeList* list = parent->getChildNodes();
+    XMLSize_t count = 0;
+    for (DOMNode* c = parent->getFirstChild(); c != 0; c = c->getNextSibling())
+        ++count;
+
+    // Backwards first: the first reads start near the end of the list, so they
+    // use a position cached before the last change, if one was kept
+    bool OK = list->getLength() == count;
+    XMLSize_t i = count;
+    for (DOMNode* c = parent->getLastChild(); c != 0; c = c->getPreviousSibling())
+        OK = OK && list->item(--i) == c;
+    for (DOMNode* c = parent->getFirstChild(); c != 0; c = c->getNextSibling())
+        OK = OK && list->item(i++) == c;
+    for (XMLSize_t k = 0; k < count; ++k) {
+        XMLSize_t j = (k * 37) % count;
+        DOMNode* c = parent->getFirstChild();
+        for (XMLSize_t s = 0; s < j; ++s)
+            c = c->getNextSibling();
+        OK = OK && list->item(j) == c;
+    }
+    OK = OK && list->item(count) == 0 && list->item(count + 20) == 0;
+    OK = OK && list->getLength() == count;     // now from the cache, if long
+
+    if (!OK)
+        fprintf(stderr, "getChildNodes() disagrees with the sibling links, checked at line %i\n", line);
+    return OK;
+}
+
+// Reads the list of the document element while the parser is still adding to it.
+class ChildListPeeker : public DOMLSParserFilter
+{
+public:
+    ChildListPeeker() : fCalls(0), fLengthSeen(0) {}
+
+    virtual FilterAction acceptNode(DOMNode* node)
+    {
+        if (++fCalls == 30) {
+            DOMNodeList* list = node->getParentNode()->getChildNodes();
+            fLengthSeen = list->getLength();
+            list->item(fLengthSeen - 1);
+        }
+        return DOMLSParserFilter::FILTER_ACCEPT;
+    }
+    virtual FilterAction startElement(DOMElement* ) { return DOMLSParserFilter::FILTER_ACCEPT; }
+    virtual DOMNodeFilter::ShowType getWhatToShow() const { return DOMNodeFilter::SHOW_ELEMENT; }
+
+    unsigned int fCalls;
+    XMLSize_t fLengthSeen;
+};
+
+// Reads fParent's list when a node it watches is deleted
+class ChildListReader : public DOMUserDataHandler
+{
+public:
+    ChildListReader() : fParent(0), fRead(false) {}
+
+    virtual void handle(DOMOperationType operation, const XMLCh* const, void*, const DOMNode*, DOMNode*)
+    {
+        if (operation == NODE_DELETED && fParent) {
+            DOMNodeList* list = fParent->getChildNodes();
+            list->item(list->getLength() - 1);
+            fParent = 0;
+            fRead = true;
+        }
+    }
+
+    DOMNode* fParent;
+    bool fRead;
+};
+
+#if !XERCES_USE_MUTEXMGR_NOTHREAD
+// Several threads read the same long lists at the same time, forwards and
+// backwards, and compare every answer with the sibling links read beforehand.
+// Returns the number of wrong answers.
+static int readChildListsInThreads(DOMElement* root)
+{
+    std::vector<std::vector<DOMNode*> > expected;
+    for (DOMNode* p = root->getFirstChild(); p != 0; p = p->getNextSibling()) {
+        expected.push_back(std::vector<DOMNode*>());
+        for (DOMNode* c = p->getFirstChild(); c != 0; c = c->getNextSibling())
+            expected.back().push_back(c);
+    }
+
+    std::atomic<int> wrong(0);
+    std::atomic<bool> go(false);
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; ++t) {
+        threads.push_back(std::thread([&, t]() {
+            while (!go)
+                std::this_thread::yield();
+            for (int round = 0; round < 20; ++round) {
+                XMLSize_t k = 0;
+                for (DOMNode* p = root->getFirstChild(); p != 0; p = p->getNextSibling(), ++k) {
+                    DOMNodeList* list = p->getChildNodes();
+                    const std::vector<DOMNode*>& want = expected[k];
+                    if (list->getLength() != want.size())
+                        ++wrong;
+                    for (XMLSize_t j = 0; j < want.size(); ++j) {
+                        XMLSize_t i = (round + t) % 2 ? j : want.size() - 1 - j;
+                        if (list->item(i) != want[i])
+                            ++wrong;
+                    }
+                }
+            }
+        }));
+    }
+    go = true;
+    for (size_t t = 0; t < threads.size(); ++t)
+        threads[t].join();
+    return wrong;
+}
+#endif
+
+/**
+ * Tests getChildNodes() on lists long enough for the document to cache the
+ * last position read, after every kind of change to the children.
+ */
+bool DOMTest::testLongChildNodeList()
+{
+    bool OK = true;
+    XMLCh e[] = { chLatin_e, chNull };
+    XMLCh t[] = { chLatin_t, chNull };
+    static const XMLCh gLS[] = { chLatin_L, chLatin_S, chNull };
+    DOMImplementation* impl = DOMImplementationRegistry::getDOMImplementation(gLS);
+
+    DOMDocument* doc = impl->createDocument(0, e, 0);
+    DOMElement* root = doc->getDocumentElement();
+    for (int i = 0; i < 200; ++i)
+        root->appendChild(doc->createElement(e));
+    OK &= childListMatchesSiblings(root, __LINE__);
+
+    // The usual loop leaves the last child and the length in the cache, and
+    // later reads use them: a planted length and position come back, also
+    // when reading backwards, unless the first child is nearer
+    DOMNodeList* list = root->getChildNodes();
+    for (XMLSize_t i = 0; i < list->getLength(); ++i)
+        list->item(i);
+    DOMDocumentImpl* docImpl = (DOMDocumentImpl*)doc;
+    DOMDocumentImpl::ChildListPosition pos = docImpl->getChildListPosition(root);
+    if (pos.fIndex != 199 || pos.fNode != root->getLastChild() || pos.fLength != 200) {
+        fprintf(stderr, "testLongChildNodeList: the loop was not cached, line %i\n", __LINE__);
+        OK = false;
+    }
+    else {
+        DOMNode* twentieth = list->item(20);
+        docImpl->setChildListLength(root, 7);
+        docImpl->setChildListNode(root, 150, root->getFirstChild());
+        if (list->getLength() != 7 || list->item(151) != root->getFirstChild()->getNextSibling()
+            || list->item(150) != root->getFirstChild() || list->item(20) != twentieth) {
+            fprintf(stderr, "testLongChildNodeList: reads did not use the cache, line %i\n", __LINE__);
+            OK = false;
+        }
+        docImpl->forgetChildListPosition(root);
+    }
+
+    // Reading a list of 16 children, also past its end, remembers nothing
+    DOMElement* shortParent = doc->createElement(e);
+    for (int i = 0; i < 16; ++i)
+        shortParent->appendChild(doc->createElement(e));
+    shortParent->getChildNodes()->getLength();
+    shortParent->getChildNodes()->item(15);
+    shortParent->getChildNodes()->item(20);
+    pos = docImpl->getChildListPosition(shortParent);
+    if (pos.fNode != 0 || pos.fLength != 0) {
+        fprintf(stderr, "testLongChildNodeList: a short list was cached, line %i\n", __LINE__);
+        OK = false;
+    }
+
+    // Each change happens right after a read, so a position is cached
+    list->item(150);
+    root->insertBefore(doc->createElement(e), root->getFirstChild());
+    OK &= childListMatchesSiblings(root, __LINE__);
+
+    list->item(150);
+    root->removeChild(list->item(100))->release();
+    OK &= childListMatchesSiblings(root, __LINE__);
+
+    list->item(150);
+    root->replaceChild(doc->createTextNode(t), list->item(149))->release();
+    OK &= childListMatchesSiblings(root, __LINE__);
+
+    list->getLength();
+    root->appendChild(doc->createElement(e));
+    OK &= childListMatchesSiblings(root, __LINE__);
+
+    // Moving a child changes both lists
+    DOMElement* other = doc->createElement(e);
+    root->appendChild(other);
+    for (int i = 0; i < 40; ++i)
+        other->appendChild(doc->createElement(e));
+    list->item(180);
+    other->getChildNodes()->item(30);
+    other->insertBefore(list->item(20), other->getFirstChild());
+    OK &= childListMatchesSiblings(root, __LINE__);
+    OK &= childListMatchesSiblings(other, __LINE__);
+
+    // normalize() merges adjacent text nodes
+    DOMElement* texts = doc->createElement(e);
+    root->appendChild(texts);
+    for (int i = 0; i < 40; ++i)
+        texts->appendChild(doc->createTextNode(t));
+    texts->getChildNodes()->item(30);
+    texts->normalize();
+    OK &= childListMatchesSiblings(texts, __LINE__);
+
+    // A node created in the storage of a released one must not see the
+    // released node's position or length, even when a handler read the list
+    // while the parent was being released
+    ChildListReader reader;
+    DOMElement* old = doc->createElement(e);
+    for (int i = 0; i < 40; ++i)
+        old->appendChild(doc->createTextNode(t));
+    old->getFirstChild()->setUserData(e, (void*)1, &reader);
+    reader.fParent = old;
+    void* oldStorage = old;
+    old->release();
+    DOMElement* fresh = doc->createElement(e);
+    if (!reader.fRead || (void*)fresh != oldStorage) {
+        fprintf(stderr, "testLongChildNodeList: handler did not run or storage was not reused, line %i\n", __LINE__);
+        OK = false;
+    }
+    OK &= childListMatchesSiblings(fresh, __LINE__);
+    doc->release();
+
+    // A document type created outside any document has no cache to use
+    DOMDocumentType* loose = impl->createDocumentType(e, 0, 0);
+    if (loose->getChildNodes()->getLength() != 0 || loose->getChildNodes()->item(20) != 0) {
+        fprintf(stderr, "testLongChildNodeList: document type list is not empty, line %i\n", __LINE__);
+        OK = false;
+    }
+    loose->release();
+
+#if !XERCES_USE_MUTEXMGR_NOTHREAD
+    // Threads that only read may share a document's lists
+    DOMDocument* shared = impl->createDocument(0, e, 0);
+    for (int p = 0; p < 100; ++p) {
+        DOMElement* parent = shared->createElement(e);
+        shared->getDocumentElement()->appendChild(parent);
+        for (int i = 0; i < 50; ++i)
+            parent->appendChild(shared->createElement(e));
+    }
+    int wrong = readChildListsInThreads(shared->getDocumentElement());
+    if (wrong != 0) {
+        fprintf(stderr, "testLongChildNodeList: %i wrong answers from reading threads, line %i\n", wrong, __LINE__);
+        OK = false;
+    }
+    shared->release();
+#endif
+
+    // The parser keeps appending after a filter has read the list
+    std::string xml = "<r>";
+    for (int i = 0; i < 40; ++i)
+        xml += "<e/>";
+    xml += "</r>";
+    DOMLSParser* parser = impl->createLSParser(DOMImplementationLS::MODE_SYNCHRONOUS, 0);
+    DOMLSInput* input = impl->createLSInput();
+    XMLCh* xmlStr = XMLString::transcode(xml.c_str());
+    input->setStringData(xmlStr);
+    ChildListPeeker peeker;
+    parser->setFilter(&peeker);
+    DOMDocument* parsed = parser->parse(input);
+    if (parsed == 0 || peeker.fLengthSeen < 17) {
+        fprintf(stderr, "testLongChildNodeList: filter did not read a long list, line %i\n", __LINE__);
+        OK = false;
+    }
+    else
+        OK &= childListMatchesSiblings(parsed->getDocumentElement(), __LINE__);
+    XMLString::release(&xmlStr);
+    input->release();
+    parser->release();
+
     return OK;
 }
 

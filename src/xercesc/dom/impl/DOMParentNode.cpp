@@ -74,9 +74,13 @@ const DOMNodeImpl* DOMParentNode::getContainingNodeImpl() const {
     return p->getNodeImpl();
 }
 
+// insertBefore, removeChild and appendChildFast call this after changing the
+// child links; the child list caches rely on it.
 void DOMParentNode::changed()
 {
-  ((DOMDocumentImpl*)fOwnerDocument)->changed();
+  DOMDocumentImpl* doc = (DOMDocumentImpl*)fOwnerDocument;
+  doc->changed();
+  doc->forgetChildListPosition(fContainingNode);
 }
 
 
@@ -412,6 +416,9 @@ DOMNode * DOMParentNode::appendChildFast(DOMNode *newChild)
         DOMChildNode *newChild_ci = castToChildImpl(newChild);
         newChild_ci->previousSibling = newChild;
     }
+
+    // Invalidate cached node lists (a parser filter may have read them)
+    changed();
 
     return newChild;
 }

@@ -34,6 +34,7 @@
 #include <xercesc/util/RefArrayOf.hpp>
 #include <xercesc/util/RefStackOf.hpp>
 #include <xercesc/util/RefHash2KeysTableOf.hpp>
+#include <atomic>
 #include <xercesc/util/StringPool.hpp>
 #include <xercesc/util/KeyRefPair.hpp>
 #include <xercesc/util/XMLChar.hpp>
@@ -176,6 +177,30 @@ public:
     //
     virtual void                 changed();
     virtual int                  changes() const;
+
+    //
+    // Where a long child list (getChildNodes) was last read, so that the usual
+    // "for (i = 0; i < list->getLength(); ++i) list->item(i)" loop is linear
+    // instead of quadratic.  Kept per parent node; DOMParentNode::changed()
+    // forgets it whenever the children change, and release(DOMNode*,
+    // NodeObjectType) when the parent is released.
+    //
+    // Threads that only read the document may use these at the same time: a
+    // mutex guards the table.  (Some reads change the document too: reading an
+    // entity's children the first time copies them in, which forgets.)  The
+    // table and its mutex are made when a long list is first read; until then
+    // no function takes the lock.
+    //
+    struct ChildListPosition : public XMemory {
+        XMLSize_t  fIndex;
+        DOMNode*   fNode;     // 0 until a node has been read
+        XMLSize_t  fLength;   // 0 until counted (cached lists are never empty)
+    };
+    // a copy of parent's position; all zero if it has none
+    ChildListPosition            getChildListPosition(const DOMNode* parent);
+    void                         setChildListNode(const DOMNode* parent, XMLSize_t index, DOMNode* node);
+    void                         setChildListLength(const DOMNode* parent, XMLSize_t length);
+    void                         forgetChildListPosition(const DOMNode* parent);
 
     /**
      * Sets whether the DOM implementation performs error checking
@@ -357,6 +382,18 @@ protected:
 
     int                   fChanges;
     bool                  errorChecking;    // Bypass error checking.
+
+    // The table and its mutex, made when a long list is first read
+    struct ChildListCache;
+    ChildListCache*       childListCache();
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4251)  // used only inside the library
+#endif
+    std::atomic<ChildListCache*> fChildListCache;
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 };
 

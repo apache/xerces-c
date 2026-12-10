@@ -49,6 +49,8 @@
 #include <xercesc/util/OutOfMemoryException.hpp>
 #include <xercesc/util/XMLInitializer.hpp>
 #include <xercesc/util/Janitor.hpp>
+#include <xercesc/util/Mutexes.hpp>
+#include <xercesc/util/RefHashTableOf.hpp>
 
 namespace XERCES_CPP_NAMESPACE {
 
@@ -67,6 +69,27 @@ void XMLInitializer::initializeDOMHeap (XMLSize_t initialHeapAllocSize,
   kMaxHeapAllocSize = maxHeapAllocSize;
   kMaxSubAllocationSize = maxSubAllocationSize;
 }
+
+struct DOMDocumentImpl::ChildListCache : public XMemory {
+    explicit ChildListCache(MemoryManager* manager)
+        : fTable(109, true, manager), fMutex(manager) {}
+
+    // parent's entry, created if it has none; fMutex must be held
+    ChildListPosition* position(const DOMNode* parent, MemoryManager* manager)
+    {
+        ChildListPosition* pos = fTable.get(parent);
+        if (!pos) {
+            pos = new (manager) ChildListPosition();
+            Janitor<ChildListPosition> janPos(pos);
+            fTable.put(const_cast<DOMNode*>(parent), pos);
+            janPos.orphan();
+        }
+        return pos;
+    }
+
+    RefHashTableOf<ChildListPosition, PtrHasher> fTable;
+    XMLMutex fMutex;   // guards fTable
+};
 
 //
 //   Constructors.   Warning - be very careful with the ordering of initialization
@@ -107,7 +130,8 @@ DOMDocumentImpl::DOMDocumentImpl(DOMImplementation* domImpl, MemoryManager* cons
       fMemoryManager(manager),
       fDOMImplementation(domImpl),
       fChanges(0),
-      errorChecking(true)
+      errorChecking(true),
+      fChildListCache(0)
 {
     fNameTable = (DOMStringPoolEntry**)allocate (
       sizeof (DOMStringPoolEntry*) * fNameTableSize);
@@ -150,7 +174,8 @@ DOMDocumentImpl::DOMDocumentImpl(const XMLCh *fNamespaceURI,
       fMemoryManager(manager),
       fDOMImplementation(domImpl),
       fChanges(0),
-      errorChecking(true)
+      errorChecking(true),
+      fChildListCache(0)
 {
     fNameTable = (DOMStringPoolEntry**)allocate (
       sizeof (DOMStringPoolEntry*) * fNameTableSize);
@@ -221,6 +246,8 @@ DOMDocumentImpl::~DOMDocumentImpl()
 
     if (fUserDataTable)
         delete fUserDataTable;//fUserDataTable->cleanup();
+
+    delete fChildListCache.load();
 
     if (fRecycleNodePtr) {
         fRecycleNodePtr->deleteAllElements();
@@ -761,6 +788,60 @@ void            DOMDocumentImpl::changed()
 
 int             DOMDocumentImpl::changes() const{
     return fChanges;
+}
+
+DOMDocumentImpl::ChildListPosition DOMDocumentImpl::getChildListPosition(const DOMNode* parent)
+{
+    ChildListPosition copy = ChildListPosition();
+    ChildListCache* cache = fChildListCache.load();
+    if (!cache)
+        return copy;
+    XMLMutexLock lock(&cache->fMutex);
+    const ChildListPosition* pos = cache->fTable.get(parent);
+    if (pos)
+        copy = *pos;
+    return copy;
+}
+
+void DOMDocumentImpl::setChildListNode(const DOMNode* parent, XMLSize_t index, DOMNode* node)
+{
+    ChildListCache* cache = childListCache();
+    XMLMutexLock lock(&cache->fMutex);
+    ChildListPosition* pos = cache->position(parent, fMemoryManager);
+    pos->fIndex = index;
+    pos->fNode = node;
+}
+
+void DOMDocumentImpl::setChildListLength(const DOMNode* parent, XMLSize_t length)
+{
+    ChildListCache* cache = childListCache();
+    XMLMutexLock lock(&cache->fMutex);
+    cache->position(parent, fMemoryManager)->fLength = length;
+}
+
+void DOMDocumentImpl::forgetChildListPosition(const DOMNode* parent)
+{
+    ChildListCache* cache = fChildListCache.load();
+    if (!cache)
+        return;
+    XMLMutexLock lock(&cache->fMutex);
+    if (cache->fTable.containsKey(parent))
+        cache->fTable.removeKey(parent);
+}
+
+// The cache, made if there is none yet.  Threads that only read may get
+// here at the same time: the first to store its cache wins.
+DOMDocumentImpl::ChildListCache* DOMDocumentImpl::childListCache()
+{
+    ChildListCache* cache = fChildListCache.load();
+    if (!cache) {
+        ChildListCache* made = new (fMemoryManager) ChildListCache(fMemoryManager);
+        if (fChildListCache.compare_exchange_strong(cache, made))
+            cache = made;
+        else
+            delete made;   // cache now holds the other thread's
+    }
+    return cache;
 }
 
 
@@ -1472,6 +1553,9 @@ void DOMDocumentImpl::release(DOMNode* object, DOMMemoryManager::NodeObjectType 
 
     if (!fRecycleNodePtr->operator[](type))
         fRecycleNodePtr->operator[](type) = new (fMemoryManager) RefStackOf<DOMNode> (15, false, fMemoryManager);
+
+    // A node created later in this storage must not see the cached position
+    forgetChildListPosition(object);
 
     fRecycleNodePtr->operator[](type)->push(object);
 }

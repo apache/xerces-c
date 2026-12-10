@@ -57,6 +57,9 @@ add_test_executable(DOMTest
   src/DOM/DOMTest/DTest.cpp
   src/DOM/DOMTest/DTest.h
 )
+if(NOT XERCES_USE_MUTEXMGR_NOTHREAD)
+  target_link_libraries(DOMTest Threads::Threads)
+endif()
 
 add_test_executable(DOMMemTest
   src/DOM/DOMMemTest/DOMMemTest.cpp
