@@ -27,7 +27,12 @@
  *
  */
 
+#if HAVE_CONFIG_H
+#	include <config.h>
+#endif
+
 #include <cstdio>
+#include <string>
 #include "DTest.h"
 #include <xercesc/util/PlatformUtils.hpp>
 #include <xercesc/util/XMLException.hpp>
@@ -5709,6 +5714,46 @@ bool DOMTest::testScanner(XercesDOMParser* parser) {
         OK = false; \
     }
 
+#if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
+// Counts the blocks handed out and returned, and the blocks written past
+// their end: each block is followed by guard bytes, checked when it is freed
+class CountingMemoryManager : public MemoryManager
+{
+public:
+    CountingMemoryManager() : fAllocated(0), fDeallocated(0), fOverruns(0) {}
+    virtual MemoryManager* getExceptionMemoryManager() { return XMLPlatformUtils::fgMemoryManager; }
+    virtual void* allocate(XMLSize_t size)
+    {
+        ++fAllocated;
+        unsigned char* block = (unsigned char*)::operator new(kHeader + size + kGuard);
+        *(XMLSize_t*)(void*)block = size;
+        for (XMLSize_t i = 0; i < kGuard; ++i)
+            block[kHeader + size + i] = 0xA5;
+        return block + kHeader;
+    }
+    virtual void deallocate(void* p)
+    {
+        if (!p)
+            return;
+        ++fDeallocated;
+        unsigned char* block = (unsigned char*)p - kHeader;
+        XMLSize_t size = *(XMLSize_t*)(void*)block;
+        for (XMLSize_t i = 0; i < kGuard; ++i)
+            if (block[kHeader + size + i] != 0xA5) {
+                ++fOverruns;
+                break;
+            }
+        ::operator delete(block);
+    }
+
+    static const XMLSize_t kHeader = 16;    // keeps the block aligned for any type
+    static const XMLSize_t kGuard = 8;
+    unsigned fAllocated;
+    unsigned fDeallocated;
+    unsigned fOverruns;
+};
+#endif
+
 bool DOMTest::testUtilFunctions()
 {
     bool OK = true;
@@ -6079,6 +6124,54 @@ bool DOMTest::testUtilFunctions()
         OK = false;
     }
     XMLString::release(&bytes2);
+
+    // XMLString::transcode of strings long enough to need several conversion
+    // rounds (some transcoders convert a few hundred characters at a time)
+    const XMLSize_t lengths[] = { 0, 1, 511, 512, 513, 1500, 100000 };
+    for (size_t n = 0; n < sizeof(lengths) / sizeof(lengths[0]); ++n) {
+        std::string src;
+        for (XMLSize_t i = 0; i < lengths[n]; ++i)
+            src += (char)('a' + i % 26);
+        XMLCh* wide = XMLString::transcode(src.c_str());
+        char* back = XMLString::transcode(wide);
+        if (XMLString::stringLen(wide) != lengths[n] || src != back) {
+            fprintf(stderr, "XMLString::transcode round trip of %u characters failed at line %i\n",
+                    (unsigned)lengths[n], __LINE__);
+            OK = false;
+        }
+        XMLString::release(&back);
+        XMLString::release(&wide);
+    }
+
+#if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
+    // The macOS transcoder must free through the caller's memory manager,
+    // and grow its result geometrically instead of once per 512 characters.
+    // Its local code page is UTF-8: every third character U+00E9 (2 bytes),
+    // every character U+4E2D (3 bytes), and ASCII, which must take exactly
+    // one allocation in each direction
+    for (size_t n = 0; n < sizeof(lengths) / sizeof(lengths[0]); ++n) {
+        for (int kind = 0; kind < 3; ++kind) {
+            CountingMemoryManager counter;
+            XMLCh* wide = new XMLCh[lengths[n] + 1];
+            for (XMLSize_t i = 0; i < lengths[n]; ++i) {
+                XMLCh latin = (XMLCh)(chLatin_a + i % 26);
+                wide[i] = kind == 0 ? ((i % 3) ? latin : (XMLCh)0x00E9) : kind == 1 ? (XMLCh)0x4E2D : latin;
+            }
+            wide[lengths[n]] = chNull;
+            char* narrow = XMLString::transcode(wide, &counter);
+            XMLCh* back = XMLString::transcode(narrow, &counter);
+            bool roundTrip = XMLString::equals(back, wide);
+            XMLString::release(&back, &counter);
+            XMLString::release(&narrow, &counter);
+            delete[] wide;
+            if (!roundTrip || counter.fAllocated != counter.fDeallocated || counter.fAllocated > (kind == 2 ? 2u : 10u) || counter.fOverruns) {
+                fprintf(stderr, "XMLString::transcode of %u characters with a memory manager: %u allocated, %u freed, %u overrun, input %i, line %i\n",
+                        (unsigned)lengths[n], counter.fAllocated, counter.fDeallocated, counter.fOverruns, kind, __LINE__);
+                OK = false;
+            }
+        }
+    }
+#endif
 
     return OK;
 }
