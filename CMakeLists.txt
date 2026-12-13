@@ -90,7 +90,7 @@ set(EXTRA_DIST
   KEYS
   LICENSE
   NOTICE
-  README
+  README.md
   config/pretty-make
   doc
   projects

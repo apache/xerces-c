@@ -10,7 +10,7 @@ EXTRA_DIST = CMakeLists.txt \
              KEYS \
              LICENSE \
              NOTICE \
-             README \
+             README.md \
              config/pretty-make \
              reconf \
              scripts/createBindingsFormatFromHPP.pl \
