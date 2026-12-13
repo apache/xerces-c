@@ -763,6 +763,7 @@ MacOSLCPTranscoder::transcode(const XMLCh* const srcText,
 	const XMLCh* src		= srcText;
 	XMLSize_t srcCnt		= XMLString::stringLen(src);
 	std::size_t resultCnt	= 0;
+	std::size_t resultCap	= 0;
 
     //  Iterate over the characters, buffering into a local temporary
     //  buffer, which we dump into an allocated (and reallocated, as necessary)
@@ -782,27 +783,23 @@ MacOSLCPTranscoder::transcode(const XMLCh* const srcText,
 		//	Move the data to result buffer, reallocating as needed
 		if (bytesProduced > 0)
 		{
-			//	Allocate space for result
+			//	Size the result for the whole source first, then grow it
+			//	geometrically so that appends stay linear in the total length
 			std::size_t newCnt = resultCnt + bytesProduced;
-			ArrayJanitor<char> newResult
-            (
-                (char*) manager->allocate((newCnt + 1) * sizeof(char)) //new char[newCnt + 1]
-                , manager
-            );
-			if (newResult.get() != NULL)
+			if (newCnt > resultCap)
 			{
-				//	Incorporate previous result
+				std::size_t newCap = std::max<std::size_t>(resultCap * 2, newCnt + srcCnt);
+				char* newResult = (char*) manager->allocate((newCap + 1) * sizeof(char));
 				if (result.get() != NULL)
-					std::memcpy(newResult.get(), result.get(), resultCnt);
-				result.reset(newResult.release());
-
-				//	Copy in new data
-				std::memcpy(result.get() + resultCnt, tmpBuf, bytesProduced);
-				resultCnt = newCnt;
-				
-                //  Terminate the result
-				result[resultCnt] = '\0';					
+					std::memcpy(newResult, result.get(), resultCnt);
+				result.reset(newResult, manager);
+				resultCap = newCap;
 			}
+
+			//	Copy in new data and terminate the result
+			std::memcpy(result.get() + resultCnt, tmpBuf, bytesProduced);
+			resultCnt = newCnt;
+			result[resultCnt] = '\0';
 		}
         else
             break;
@@ -839,6 +836,7 @@ MacOSLCPTranscoder::transcode(const char* const srcText,
 	const char* src			= srcText;
 	std::size_t srcCnt		= std::strlen(src);
 	std::size_t resultCnt	= 0;
+	std::size_t resultCap	= 0;
 
     //  Iterate over the characters, buffering into a local temporary
     //  buffer, which we dump into an allocated (and reallocated, as necessary)
@@ -858,26 +856,23 @@ MacOSLCPTranscoder::transcode(const char* const srcText,
 		//	Move the data to result buffer, reallocating as needed
 		if (charsProduced > 0)
 		{
-			//	Allocate space for result
+			//	Size the result for the whole source first, then grow it
+			//	geometrically so that appends stay linear in the total length
 			std::size_t newCnt = resultCnt + charsProduced;
-			ArrayJanitor<XMLCh> newResult
-            (
-                (XMLCh*) manager->allocate((newCnt + 1) * sizeof(XMLCh)) //new XMLCh[newCnt + 1]
-                , manager
-            );
-			if (newResult.get() != NULL)
+			if (newCnt > resultCap)
 			{
-				//	Incorporate previous result
+				std::size_t newCap = std::max<std::size_t>(resultCap * 2, newCnt + srcCnt);
+				XMLCh* newResult = (XMLCh*) manager->allocate((newCap + 1) * sizeof(XMLCh));
 				if (result.get() != NULL)
-					std::memcpy(newResult.get(), result.get(), resultCnt * sizeof(XMLCh));
-				result.reset(newResult.release());
-
-				//	Copy in new data
-				std::memcpy(result.get() + resultCnt, tmpBuf, charsProduced * sizeof(XMLCh));
-				resultCnt = newCnt;
-				
-				result[resultCnt] = 0;			
+					std::memcpy(newResult, result.get(), resultCnt * sizeof(XMLCh));
+				result.reset(newResult, manager);
+				resultCap = newCap;
 			}
+
+			//	Copy in new data and terminate the result
+			std::memcpy(result.get() + resultCnt, tmpBuf, charsProduced * sizeof(XMLCh));
+			resultCnt = newCnt;
+			result[resultCnt] = 0;
 		}
         else
             break;
