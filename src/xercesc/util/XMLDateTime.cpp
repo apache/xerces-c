@@ -1519,6 +1519,9 @@ int XMLDateTime::parseInt(const XMLSize_t start, const XMLSize_t end) const
         if (fBuffer[i] < chDigit_0 || fBuffer[i] > chDigit_9)
             ThrowXMLwithMemMgr(NumberFormatException, XMLExcepts::XMLNUM_Inv_chars, fMemoryManager);
 
+        if (retVal > (2147483647U - (unsigned int) (fBuffer[i] - chDigit_0)) / 10U)
+            ThrowXMLwithMemMgr(NumberFormatException, XMLExcepts::Str_ConvertOverflow, fMemoryManager);
+
         retVal = (retVal * 10) + (unsigned int) (fBuffer[i] - chDigit_0);
     }
 

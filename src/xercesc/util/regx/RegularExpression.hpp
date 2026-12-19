@@ -702,7 +702,8 @@ protected:
       int    min      = token->getMin();
       int    max      = token->getMax();
 
-      if (max > XERCESC_REGX_QUANTIFIER_LIMIT) {
+      if (max > XERCESC_REGX_QUANTIFIER_LIMIT
+          || min > XERCESC_REGX_QUANTIFIER_LIMIT) {
         ThrowXMLwithMemMgr(IllegalArgumentException, XMLExcepts::Regex_NotSupported, fMemoryManager);
       }
 

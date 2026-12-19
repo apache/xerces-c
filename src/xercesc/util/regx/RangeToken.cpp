@@ -156,10 +156,21 @@ static const ExceptionCharsStruct   s_exceptions[] =
 // ---------------------------------------------------------------------------
 RangeToken* RangeToken::getCaseInsensitiveToken(TokenFactory* const tokFactory) {
 
-    if (fCaseIToken == 0 && tokFactory && fRanges) {
+    if (fCaseIToken == 0 && tokFactory) {
 
         bool isNRange = (getTokenType() == T_NRANGE) ? true : false;
         RangeToken* lwrToken = tokFactory->createRange(isNRange);
+
+        if (!fRanges || fElemCount == 0) {
+            // An empty range (for example the result of a character class
+            // subtraction such as [a-[a]]) has an empty case-insensitive
+            // counterpart. The code below assumes at least one range pair.
+            lwrToken->compactRanges();
+            lwrToken->createMap();
+            fCaseIToken = lwrToken;
+            fCaseIToken->setCaseInsensitiveToken(this);
+            return fCaseIToken;
+        }
 
 #if XERCES_USE_TRANSCODER_ICU && ((U_ICU_VERSION_MAJOR_NUM > 2) || (U_ICU_VERSION_MAJOR_NUM == 2 && U_ICU_VERSION_MINOR_NUM >=4))
         UChar* rangeStr=(UChar*)fMemoryManager->allocate(40*fElemCount*sizeof(UChar));
@@ -751,8 +762,16 @@ RangeToken* RangeToken::complementRanges(RangeToken* const tok,
     tok->sortRanges();
     tok->compactRanges();
 
-    XMLInt32 lastElem = tok->fRanges[tok->fElemCount - 1];
     RangeToken* rangeTok = tokFactory->createRange();
+
+    if (!tok->fRanges || tok->fElemCount == 0) {
+        // The complement of an empty range is the full range.
+        rangeTok->addRange(0, UTF16_MAX);
+        rangeTok->fCompacted = true;
+        return rangeTok;
+    }
+
+    XMLInt32 lastElem = tok->fRanges[tok->fElemCount - 1];
 
     if (tok->fRanges[0] > 0) {
         rangeTok->addRange(0, tok->fRanges[0] - 1);

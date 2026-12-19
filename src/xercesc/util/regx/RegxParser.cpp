@@ -23,6 +23,7 @@
 //  Includes
 // ---------------------------------------------------------------------------
 #include <xercesc/util/regx/RegxParser.hpp>
+#include <limits.h>
 #include <xercesc/util/XMLString.hpp>
 #include <xercesc/util/ParseException.hpp>
 #include <xercesc/util/regx/RegularExpression.hpp>
@@ -422,6 +423,8 @@ Token* RegxParser::parseFactor() {
                        && (ch = fString[fOffset++]) >= chDigit_0
                        && ch <= chDigit_9) {
 
+                    if (min > (INT_MAX - (ch - chDigit_0)) / 10)
+                        ThrowXMLwithMemMgr1(ParseException, XMLExcepts::Parser_Quantifier5, fString, fMemoryManager);
                     min = min*10 + ch - chDigit_0;
                 }
 
@@ -446,6 +449,8 @@ Token* RegxParser::parseFactor() {
                            && (ch = fString[fOffset++]) >= chDigit_0
                            && ch <= chDigit_9) {
 
+                        if (max > (INT_MAX - (ch - chDigit_0)) / 10)
+                            ThrowXMLwithMemMgr1(ParseException, XMLExcepts::Parser_Quantifier5, fString, fMemoryManager);
                         max = max*10 + ch - chDigit_0;
                     }
 
