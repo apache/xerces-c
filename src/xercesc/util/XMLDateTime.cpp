@@ -575,7 +575,7 @@ time_t XMLDateTime::getEpoch(bool duration) const
         t.tm_isdst=0;
 #if defined(HAVE_TIMEGM)
         return timegm(&t);
-#elif defined(WIN32)
+#elif defined(_WIN32)
         // Windows
         return mktime(&t) - _timezone;
 #else
