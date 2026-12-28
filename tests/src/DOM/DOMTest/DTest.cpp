@@ -2162,6 +2162,29 @@ bool DOMTest::testDeepNodeList(DOMDocument* document)
             OK = false;
         }
 
+    // The usual loop must see every element, and the live list must
+    // track later mutations (getLength() caches against the document
+    // change counter, so appends/removals must invalidate it).
+    {
+        XMLString::transcode("*", tempStr, 3999);
+        DOMNodeList* list = ((DOMElement*) node)->getElementsByTagName(tempStr);
+        XMLSize_t count = 0;
+        for (XMLSize_t i = 0; i < list->getLength(); ++i)
+            if (list->item(i) != 0)
+                ++count;
+        if (count != 8 || list->getLength() != 8)
+            OK = false;
+
+        XMLString::transcode("deepNodeListExtra", tempStr, 3999);
+        DOMElement* extra = document->createElement(tempStr);
+        node->appendChild(extra);
+        if (list->getLength() != 9 || list->item(8) != extra)
+            OK = false;
+        node->removeChild(extra);
+        if (list->getLength() != 8 || list->item(8) != 0)
+            OK = false;
+    }
+
     if (!OK)
         printf("\n*****The DeepNodeList method calls listed above failed, all others worked correctly.*****\n");
     return OK;

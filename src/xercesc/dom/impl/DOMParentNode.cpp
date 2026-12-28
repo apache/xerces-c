@@ -413,6 +413,11 @@ DOMNode * DOMParentNode::appendChildFast(DOMNode *newChild)
         newChild_ci->previousSibling = newChild;
     }
 
+    // Live node lists cache against this counter (see
+    // DOMDeepNodeListImpl), so fast appends during parsing must
+    // record the change just like insertBefore() does.
+    changed();
+
     return newChild;
 }
 

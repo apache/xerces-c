@@ -48,6 +48,9 @@ protected:
     int              fChanges;
     DOMNode*         fCurrentNode;
     XMLSize_t        fCurrentIndexPlus1;
+    XMLSize_t        fCachedLength;
+    int              fLengthChanges;
+    bool             fLengthCached;
 
     //DOM Level 2
     const XMLCh*     fNamespaceURI;
