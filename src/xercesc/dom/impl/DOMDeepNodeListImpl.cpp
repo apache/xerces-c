@@ -38,6 +38,9 @@ DOMDeepNodeListImpl::DOMDeepNodeListImpl(const DOMNode *rootNode,
     , fChanges(0)
     , fCurrentNode(0)
     , fCurrentIndexPlus1(0)
+    , fCachedLength(0)
+    , fLengthChanges(0)
+    , fLengthCached(false)
     , fNamespaceURI(0)
     , fMatchAllURI(false)
     , fMatchURIandTagname(false)
@@ -55,6 +58,9 @@ DOMDeepNodeListImpl::DOMDeepNodeListImpl(const DOMNode *rootNode,
     , fChanges(0)
     , fCurrentNode(0)
     , fCurrentIndexPlus1(0)
+    , fCachedLength(0)
+    , fLengthChanges(0)
+    , fLengthCached(false)
     , fMatchAllURI(false)
     , fMatchURIandTagname(true)
 {
@@ -73,12 +79,43 @@ DOMDeepNodeListImpl::~DOMDeepNodeListImpl()
 
 XMLSize_t DOMDeepNodeListImpl::getLength() const
 {
+    DOMDeepNodeListImpl *self = (DOMDeepNodeListImpl*)this;
+    int changes = castToParentImpl(fRootNode)->changes();
+
+    // The length only changes when the document changes, which
+    // DOMParentNode::changed() records in the counter above. Without
+    // this cache, the usual loop
+    //   for (i = 0; i < list->getLength(); ++i) use(list->item(i));
+    // re-walked the whole subtree on every iteration (and reset the
+    // item() cache below), making it quadratic in the number of
+    // matching elements.
+    if (self->fLengthCached && self->fLengthChanges == changes)
+        return self->fCachedLength;
+
+    // Preserve the item() cache position across the preload walk, so
+    // sequential item() calls stay linear even when getLength() is
+    // called between them. If the document has changed since the
+    // cache was filled, cacheItem() detects that from fChanges and
+    // restarts, so restoring the stale position is harmless.
+    DOMNode *savedNode = self->fCurrentNode;
+    XMLSize_t savedIndexPlus1 = self->fCurrentIndexPlus1;
+    int savedChanges = self->fChanges;
+
     // Reset cache to beginning of list
     item(0);
 
     // Preload all matching elements. (Stops when we run out of subtree!)
     item(INT_MAX);
-    return fCurrentIndexPlus1;
+    XMLSize_t length = self->fCurrentIndexPlus1;
+
+    self->fCurrentNode = savedNode;
+    self->fCurrentIndexPlus1 = savedIndexPlus1;
+    self->fChanges = savedChanges;
+
+    self->fCachedLength = length;
+    self->fLengthChanges = changes;
+    self->fLengthCached = true;
+    return length;
 }
 
 
