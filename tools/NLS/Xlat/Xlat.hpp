@@ -78,7 +78,7 @@ extern XMLCh* typePrefixes[MsgTypes_Count];
     #define releasePrintableStr \
         XMLString::release(&fTmpStr);
     #define longChars(str) str
-#elif defined(_WIN32) || defined(WIN32) || defined(__WINDOWS__)
+#elif defined(_WIN32)
     extern wchar_t *longChars(const char *str);
     #define xmlStrToPrintable(xmlStr) xmlStr
     #define releasePrintableStr 
