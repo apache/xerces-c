@@ -424,8 +424,8 @@
 /* Define to use the Windows file mgr */
 #cmakedefine XERCES_USE_FILEMGR_WINDOWS 1
 
-/* Define to use the iconv-based MsgLoader */
-#cmakedefine XERCES_USE_MSGLOADER_ICONV 1
+/* Define to use POSIX message catalogs */
+#cmakedefine XERCES_USE_MSGLOADER_CATALOG 1
 
 /* Define to use the ICU-based MsgLoader */
 #cmakedefine XERCES_USE_MSGLOADER_ICU 1
@@ -457,11 +457,11 @@
 /* Define to use the WinSock NetAccessor */
 #cmakedefine XERCES_USE_NETACCESSOR_WINSOCK 1
 
-/* Define to use the GNU iconv transcoder */
+/* Define to use the iconv API for transcoding */
 #cmakedefine XERCES_USE_TRANSCODER_GNUICONV 1
 
-/* Define to use the iconv transcoder */
-#cmakedefine XERCES_USE_TRANSCODER_ICONV 1
+/* Define to use the C multibyte transcoder */
+#cmakedefine XERCES_USE_TRANSCODER_MULTIBYTE 1
 
 /* Define to use the ICU-based transcoder */
 #cmakedefine XERCES_USE_TRANSCODER_ICU 1

@@ -117,11 +117,11 @@
           </tr>
           <tr>
             <td><code>-Dtranscoder=gnuiconv</code></td>
-            <td>use the GNU iconv library</td>
+            <td>use the <code>iconv()</code> API for transcoding</td>
           </tr>
           <tr>
             <td><code>-Dtranscoder=iconv</code></td>
-            <td>use the iconv library</td>
+            <td>use the standard C multibyte conversion functions</td>
           </tr>
           <tr>
             <td><code>-Dtranscoder=icu</code></td>
@@ -154,7 +154,7 @@
           </tr>
           <tr>
             <td><code>-Dmessage-loader=iconv</code></td>
-            <td>store the messages in the iconv message catalog</td>
+            <td>load messages from POSIX message catalogs</td>
           </tr>
         </table>
 
@@ -403,11 +403,11 @@
           </tr>
           <tr>
             <td><code>--enable-transcoder-gnuiconv</code></td>
-            <td>use the GNU iconv library</td>
+            <td>use the <code>iconv()</code> API for transcoding</td>
           </tr>
           <tr>
             <td><code>--enable-transcoder-iconv</code></td>
-            <td>use the iconv library</td>
+            <td>use the standard C multibyte conversion functions</td>
           </tr>
           <tr>
             <td><code>--enable-transcoder-icu</code></td>
@@ -440,7 +440,7 @@
           </tr>
           <tr>
             <td><code>--enable-msgloader-iconv</code></td>
-            <td>store the messages in the iconv message catalog</td>
+            <td>load messages from POSIX message catalogs</td>
           </tr>
         </table>
 

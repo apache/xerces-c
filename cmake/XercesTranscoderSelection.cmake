@@ -39,7 +39,7 @@ if(CMAKE_HOST_APPLE)
   endif()
 endif()
 
-# GNU iconv
+# iconv API
 
 find_package(Iconv)
 check_include_file_cxx(wchar.h HAVE_WCHAR_H)
@@ -67,7 +67,7 @@ if(WIN32)
   list(APPEND transcoders windows)
 endif()
 
-# iconv
+# C multibyte conversion
 
 check_include_file_cxx(wchar.h HAVE_WCHAR_H)
 check_function_exists(mblen HAVE_MBLEN)
@@ -90,14 +90,14 @@ if(transcoder_found EQUAL -1)
 endif()
 
 set(XERCES_USE_TRANSCODER_ICU 0)
-set(XERCES_USE_TRANSCODER_ICONV 0)
+set(XERCES_USE_TRANSCODER_MULTIBYTE 0)
 set(XERCES_USE_TRANSCODER_GNUICONV 0)
 set(XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER 0)
 set(XERCES_USE_TRANSCODER_WINDOWS 0)
 if(transcoder STREQUAL "icu")
   set(XERCES_USE_TRANSCODER_ICU 1)
 elseif(transcoder STREQUAL "iconv")
-  set(XERCES_USE_TRANSCODER_ICONV 1)
+  set(XERCES_USE_TRANSCODER_MULTIBYTE 1)
 elseif(transcoder STREQUAL "gnuiconv")
   set(XERCES_USE_TRANSCODER_GNUICONV 1)
 elseif(transcoder STREQUAL "macosunicodeconverter")

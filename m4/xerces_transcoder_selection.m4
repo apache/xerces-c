@@ -21,10 +21,10 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
 
 	tc_list=
 
-	# Check for GNU iconv support
-	no_GNUiconv=false
-	AC_CHECK_HEADERS([iconv.h wchar.h string.h stdlib.h stdio.h ctype.h locale.h errno.h], [], [no_GNUiconv=true])
-        # The code in iconv needs just on of these include files
+	# Check for the iconv API
+	no_iconv=false
+	AC_CHECK_HEADERS([iconv.h wchar.h string.h stdlib.h stdio.h ctype.h locale.h errno.h], [], [no_iconv=true])
+	# Check for a header providing byte-order macros.
 	AC_CHECK_HEADER([endian.h],
                         [],
                         [
@@ -33,16 +33,16 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
                                          [
                                           AC_CHECK_HEADER([arpa/nameser_compat.h],
                                                           [],
-                                                          [no_GNUiconv=true])
+                                                          [no_iconv=true])
                                          ])
                         ])
-	AC_CHECK_FUNCS([iconv_open iconv_close iconv], [], [no_GNUiconv=true])
-	AC_MSG_CHECKING([whether we can support the GNU iconv Transcoder])
+	AC_CHECK_FUNCS([iconv_open iconv_close iconv], [], [no_iconv=true])
+	AC_MSG_CHECKING([whether we can support the iconv API])
 	list_add=
-	AS_IF([! $no_GNUiconv], [
+	AS_IF([! $no_iconv], [
 		AC_ARG_ENABLE([transcoder-gnuiconv],
 			AS_HELP_STRING([--enable-transcoder-gnuiconv],
-				[Enable GNU iconv-based transcoder support]),
+				[Use the iconv API for transcoding]),
 			[AS_IF([test x"$enableval" = xyes],
 				[list_add=GNUICONV])],
 			[list_add=gnuiconv])
@@ -52,16 +52,16 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
 		[AC_MSG_RESULT(no)]
 	)
 
-	# Check for iconv support
-	no_iconv=false
-	AC_CHECK_HEADERS([wchar.h], [], [no_iconv=true])
-	AC_CHECK_FUNCS([mblen wcstombs mbstowcs], [], [no_iconv=true])
-	AC_MSG_CHECKING([whether we can support the iconv Transcoder])
+	# Check for C multibyte conversion support
+	no_multibyte=false
+	AC_CHECK_HEADERS([wchar.h], [], [no_multibyte=true])
+	AC_CHECK_FUNCS([mblen wcstombs mbstowcs], [], [no_multibyte=true])
+	AC_MSG_CHECKING([whether we can support the C multibyte transcoder])
 	list_add=
-	AS_IF([! $no_iconv], [
+	AS_IF([! $no_multibyte], [
 		AC_ARG_ENABLE([transcoder-iconv],
 			AS_HELP_STRING([--enable-transcoder-iconv],
-				[Enable iconv-based transcoder support]),
+				[Use the C multibyte conversion functions]),
 			[AS_IF([test x"$enableval" = xyes],
 				[list_add=ICONV])],
 			[list_add=iconv])
@@ -176,7 +176,7 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
 
 		*-gnuiconv-*)
 			transcoder=gnuiconv
-			AC_DEFINE([XERCES_USE_TRANSCODER_GNUICONV], 1, [Define to use the GNU iconv transcoder])
+			AC_DEFINE([XERCES_USE_TRANSCODER_GNUICONV], 1, [Define to use the iconv API for transcoding])
 			break
 			;;
 
@@ -188,7 +188,7 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
 
 		*-iconv-*)
 			transcoder=iconv
-			AC_DEFINE([XERCES_USE_TRANSCODER_ICONV], 1, [Define to use the iconv transcoder])
+			AC_DEFINE([XERCES_USE_TRANSCODER_MULTIBYTE], 1, [Define to use the C multibyte transcoder])
 			break
 			;;
 
@@ -210,7 +210,7 @@ AC_DEFUN([XERCES_TRANSCODER_SELECTION],
 	AM_CONDITIONAL([XERCES_USE_TRANSCODER_ICU],			[test x"$transcoder" = xicu])
 	AM_CONDITIONAL([XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER],	[test x"$transcoder" = xmacosunicodeconverter])
 	AM_CONDITIONAL([XERCES_USE_TRANSCODER_GNUICONV],		[test x"$transcoder" = xgnuiconv])
-	AM_CONDITIONAL([XERCES_USE_TRANSCODER_ICONV],			[test x"$transcoder" = xiconv])
+	AM_CONDITIONAL([XERCES_USE_TRANSCODER_MULTIBYTE],		[test x"$transcoder" = xiconv])
 	AM_CONDITIONAL([XERCES_USE_TRANSCODER_WINDOWS],			[test x"$transcoder" = xwindows])
 
 	]

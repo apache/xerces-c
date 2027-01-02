@@ -104,9 +104,9 @@ libxerces_c_la_SOURCES += ${gnuiconv_sources}
 nobase_libxerces_c_la_HEADERS += ${gnuiconv_headers}
 endif
 
-if XERCES_USE_TRANSCODER_ICONV
-libxerces_c_la_SOURCES += ${iconv_sources}
-nobase_libxerces_c_la_HEADERS += ${iconv_headers}
+if XERCES_USE_TRANSCODER_MULTIBYTE
+libxerces_c_la_SOURCES += ${multibyte_sources}
+nobase_libxerces_c_la_HEADERS += ${multibyte_headers}
 endif
 
 if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
@@ -148,9 +148,9 @@ root_res.c: ${top_srcdir}/src/xercesc/util/MsgLoaders/ICU/resources/root.txt
 
 endif
 
-if XERCES_USE_MSGLOADER_ICONV
-libxerces_c_la_SOURCES += ${msgiconv_sources}
-nobase_libxerces_c_la_HEADERS += ${msgiconv_headers}
+if XERCES_USE_MSGLOADER_CATALOG
+libxerces_c_la_SOURCES += ${msgcatalog_sources}
+nobase_libxerces_c_la_HEADERS += ${msgcatalog_headers}
 
 # Resource shortname
 PKGNAME=XercesMessages
@@ -163,8 +163,8 @@ XercesMessages_en_US.cat: @srcdir@/xercesc/util/MsgLoaders/MsgCatalog/XercesMess
 	@echo "generating $@ from @srcdir@/xercesc/util/MsgLoaders/MsgCatalog/XercesMessages_en_US.Msg"
 	gencat $@ @srcdir@/xercesc/util/MsgLoaders/MsgCatalog/XercesMessages_en_US.Msg
 
-iconv_msgdir=$(prefix)/msg
-iconv_msg_DATA = $(RESFILE)
+msgcatalogdir=$(prefix)/msg
+msgcatalog_DATA = $(RESFILE)
 endif
 
 
@@ -1025,10 +1025,10 @@ gnuiconv_headers = \
 gnuiconv_sources = \
 	xercesc/util/Transcoders/IconvGNU/IconvGNUTransService.cpp
 
-iconv_headers = \
+multibyte_headers = \
 	xercesc/util/Transcoders/Iconv/IconvTransService.hpp
 
-iconv_sources = \
+multibyte_sources = \
 	xercesc/util/Transcoders/Iconv/IconvTransService.cpp
 
 macosunicodeconverter_headers = \
@@ -1098,11 +1098,11 @@ msgicu_nodist_sources = \
 	xercesc_messages.c \
 	root_res.c
 
-msgiconv_headers = \
+msgcatalog_headers = \
 	xercesc/util/MsgLoaders/MsgCatalog/MsgCatalogLoader.hpp \
 	xercesc/util/MsgLoaders/MsgCatalog/XMLMsgCat_Ids.hpp
 
-msgiconv_sources = \
+msgcatalog_sources = \
 	xercesc/util/MsgLoaders/MsgCatalog/MsgCatalogLoader.cpp
 
 
