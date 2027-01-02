@@ -19,8 +19,16 @@
 
 # iconv const pointer
 
-include(CheckCXXSourceCompiles)
+if(NOT XERCES_USE_TRANSCODER_GNUICONV)
+  set(ICONV_USES_CONST_POINTER 0)
+  return()
+endif()
 
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+
+cmake_push_check_state()
+list(APPEND CMAKE_REQUIRED_LIBRARIES Iconv::Iconv)
 check_cxx_source_compiles("
 #include <iconv.h>
 
@@ -34,6 +42,7 @@ int main(void) {
   return 0;
 }"
   ICONV_USES_CONST_POINTER)
+cmake_pop_check_state()
 
 if(ICONV_USES_CONST_POINTER)
   set(ICONV_USES_CONST_POINTER 1)

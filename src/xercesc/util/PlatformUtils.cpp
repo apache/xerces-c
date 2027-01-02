@@ -98,7 +98,7 @@
 #if XERCES_USE_MSGLOADER_ICU
 #	include <xercesc/util/MsgLoaders/ICU/ICUMsgLoader.hpp>
 #endif
-#if XERCES_USE_MSGLOADER_ICONV
+#if XERCES_USE_MSGLOADER_CATALOG
 #	include <xercesc/util/MsgLoaders/MsgCatalog/MsgCatalogLoader.hpp>
 #endif
 #if XERCES_USE_MSGLOADER_INMEMORY
@@ -112,7 +112,7 @@
 #if XERCES_USE_TRANSCODER_GNUICONV
 #	include <xercesc/util/Transcoders/IconvGNU/IconvGNUTransService.hpp>
 #endif
-#if XERCES_USE_TRANSCODER_ICONV
+#if XERCES_USE_TRANSCODER_MULTIBYTE
 #	include <xercesc/util/Transcoders/Iconv/IconvTransService.hpp>
 #endif
 #if XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER
@@ -443,7 +443,7 @@ XMLMsgLoader* XMLPlatformUtils::loadAMsgSet(const XMLCh* const msgDomain)
     {
 	#if defined (XERCES_USE_MSGLOADER_ICU)
 		ms = new ICUMsgLoader(msgDomain);
-	#elif defined (XERCES_USE_MSGLOADER_ICONV)
+	#elif defined (XERCES_USE_MSGLOADER_CATALOG)
 		ms = new MsgCatalogLoader(msgDomain);
 	#elif defined (XERCES_USE_MSGLOADER_INMEMORY)
 		ms = new InMemMsgLoader(msgDomain);
@@ -479,7 +479,7 @@ XMLTransService* XMLPlatformUtils::makeTransService()
 		tc = new ICUTransService(fgMemoryManager);
 	#elif defined (XERCES_USE_TRANSCODER_GNUICONV)
 		tc = new IconvGNUTransService(fgMemoryManager);
-	#elif defined (XERCES_USE_TRANSCODER_ICONV)
+	#elif defined (XERCES_USE_TRANSCODER_MULTIBYTE)
 		tc = new IconvTransService(fgMemoryManager);
 	#elif defined (XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER)
 		tc = new MacOSUnicodeConverter(fgMemoryManager);

@@ -39,9 +39,9 @@ if(CMAKE_HOST_APPLE)
   endif()
 endif()
 
-# GNU iconv
+# iconv API
 
-check_include_file_cxx(iconv.h HAVE_ICONV_H)
+find_package(Iconv)
 check_include_file_cxx(wchar.h HAVE_WCHAR_H)
 check_include_file_cxx(string.h HAVE_STRING_H)
 check_include_file_cxx(stdlib.h HAVE_STDLIB_H)
@@ -52,18 +52,11 @@ check_include_file_cxx(errno.h HAVE_ERRNO_H)
 check_include_file_cxx(endian.h HAVE_ENDIAN_H)
 check_include_file_cxx(machine/endian.h HAVE_MACHINE_ENDIAN_H)
 check_include_file_cxx(arpa/nameser_compat.h HAVE_ARPA_NAMESER_COMPAT_H)
-check_function_exists(iconv_open HAVE_ICONV_OPEN)
-check_function_exists(iconv_close HAVE_ICONV_CLOSE)
-check_function_exists(iconv HAVE_ICONV)
 
-set(gnuiconv_available 0)
-if(HAVE_ICONV_H AND HAVE_WCHAR_H AND HAVE_STRING_H AND HAVE_STDLIB_H AND
+if(Iconv_FOUND AND HAVE_WCHAR_H AND HAVE_STRING_H AND HAVE_STDLIB_H AND
     HAVE_STDIO_H AND HAVE_CTYPE_H AND HAVE_LOCALE_H AND HAVE_ERRNO_H)
   if (HAVE_ENDIAN_H OR HAVE_MACHINE_ENDIAN_H OR HAVE_ARPA_NAMESER_COMPAT_H)
-    if(HAVE_ICONV_OPEN AND HAVE_ICONV_CLOSE AND HAVE_ICONV)
-      set(gnuiconv_available 1)
-      list(APPEND transcoders gnuiconv)
-    endif()
+    list(APPEND transcoders gnuiconv)
   endif()
 endif()
 
@@ -74,16 +67,14 @@ if(WIN32)
   list(APPEND transcoders windows)
 endif()
 
-# iconv
+# C multibyte conversion
 
 check_include_file_cxx(wchar.h HAVE_WCHAR_H)
 check_function_exists(mblen HAVE_MBLEN)
 check_function_exists(wcstombs HAVE_WCSTOMBS)
 check_function_exists(mbstowcs HAVE_MBSTOWCS)
 
-set(iconv_available 0)
 if(HAVE_WCHAR_H AND HAVE_MBLEN AND HAVE_WCSTOMBS AND HAVE_MBSTOWCS)
-  set(iconv_available 1)
   list(APPEND transcoders iconv)
 endif()
 
@@ -99,14 +90,14 @@ if(transcoder_found EQUAL -1)
 endif()
 
 set(XERCES_USE_TRANSCODER_ICU 0)
-set(XERCES_USE_TRANSCODER_ICONV 0)
+set(XERCES_USE_TRANSCODER_MULTIBYTE 0)
 set(XERCES_USE_TRANSCODER_GNUICONV 0)
 set(XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER 0)
 set(XERCES_USE_TRANSCODER_WINDOWS 0)
 if(transcoder STREQUAL "icu")
   set(XERCES_USE_TRANSCODER_ICU 1)
 elseif(transcoder STREQUAL "iconv")
-  set(XERCES_USE_TRANSCODER_ICONV 1)
+  set(XERCES_USE_TRANSCODER_MULTIBYTE 1)
 elseif(transcoder STREQUAL "gnuiconv")
   set(XERCES_USE_TRANSCODER_GNUICONV 1)
 elseif(transcoder STREQUAL "macosunicodeconverter")

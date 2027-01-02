@@ -54,16 +54,16 @@ AC_DEFUN([XERCES_MSGLOADER_SELECTION],
 		[AC_MSG_RESULT(no)]
 	)
 
-	# Check for iconv support
-	no_iconv=false
-	AC_CHECK_HEADERS([nl_types.h], [], [no_iconv=true])
-	AC_CHECK_FUNCS([catopen catclose catgets], [], [no_iconv=true])
-	AC_MSG_CHECKING([whether we can support the iconv MsgLoader])
+	# Check for POSIX message catalogs
+	no_msgcatalog=false
+	AC_CHECK_HEADERS([nl_types.h], [], [no_msgcatalog=true])
+	AC_CHECK_FUNCS([catopen catclose catgets], [], [no_msgcatalog=true])
+	AC_MSG_CHECKING([whether we can support POSIX message catalogs])
 	list_add=
-	AS_IF([! $no_iconv], [
+	AS_IF([! $no_msgcatalog], [
 		AC_ARG_ENABLE([msgloader-iconv],
 			AS_HELP_STRING([--enable-msgloader-iconv],
-				[Enable Iconv-based MsgLoader support]),
+				[Use POSIX message catalogs]),
 			[AS_IF([test x"$enableval" = xyes],
 				[list_add=ICONV])],
 			[list_add=iconv])
@@ -110,7 +110,7 @@ AC_DEFUN([XERCES_MSGLOADER_SELECTION],
 			;;
 
 		*-iconv-*)
-			AC_DEFINE([XERCES_USE_MSGLOADER_ICONV], 1, [Define to use the iconv-based MsgLoader])
+			AC_DEFINE([XERCES_USE_MSGLOADER_CATALOG], 1, [Define to use POSIX message catalogs])
 			msgloader=iconv
 			break
 			;;
@@ -131,7 +131,7 @@ AC_DEFUN([XERCES_MSGLOADER_SELECTION],
 	# Define the auto-make conditionals which determine what actually gets compiled
 	# Note that these macros can't be executed conditionally, which is why they're here, not above.
 	AM_CONDITIONAL([XERCES_USE_MSGLOADER_ICU], 	[test x"$msgloader" = xicu])
-	AM_CONDITIONAL([XERCES_USE_MSGLOADER_ICONV], 	[test x"$msgloader" = xiconv])
+	AM_CONDITIONAL([XERCES_USE_MSGLOADER_CATALOG], 	[test x"$msgloader" = xiconv])
 	AM_CONDITIONAL([XERCES_USE_MSGLOADER_INMEMORY],	[test x"$msgloader" = xinmemory])
 
 	]

@@ -886,11 +886,11 @@ set(gnuiconv_sources
   xercesc/util/Transcoders/IconvGNU/IconvGNUTransService.cpp
 )
 
-set(iconv_headers
+set(multibyte_headers
   xercesc/util/Transcoders/Iconv/IconvTransService.hpp
 )
 
-set(iconv_sources
+set(multibyte_sources
   xercesc/util/Transcoders/Iconv/IconvTransService.cpp
 )
 
@@ -976,12 +976,12 @@ set(msgicu_nodist_sources
   "${CMAKE_CURRENT_BINARY_DIR}/root_res.c"
 )
 
-set(msgiconv_headers
+set(msgcatalog_headers
   xercesc/util/MsgLoaders/MsgCatalog/MsgCatalogLoader.hpp
   xercesc/util/MsgLoaders/MsgCatalog/XMLMsgCat_Ids.hpp
 )
 
-set(msgiconv_sources
+set(msgcatalog_sources
   xercesc/util/MsgLoaders/MsgCatalog/MsgCatalogLoader.cpp
 )
 
@@ -1116,11 +1116,12 @@ endif()
 if(XERCES_USE_TRANSCODER_GNUICONV)
   list(APPEND libxerces_c_SOURCES ${gnuiconv_sources})
   list(APPEND libxerces_c_HEADERS ${gnuiconv_headers})
+  list(APPEND libxerces_c_DEPS Iconv::Iconv)
 endif()
 
-if(XERCES_USE_TRANSCODER_ICONV)
-  list(APPEND libxerces_c_SOURCES ${iconv_sources})
-  list(APPEND libxerces_c_HEADERS ${iconv_headers})
+if(XERCES_USE_TRANSCODER_MULTIBYTE)
+  list(APPEND libxerces_c_SOURCES ${multibyte_sources})
+  list(APPEND libxerces_c_HEADERS ${multibyte_headers})
 endif()
 
 if(XERCES_USE_TRANSCODER_MACOSUNICODECONVERTER)
@@ -1177,9 +1178,9 @@ if(XERCES_USE_MSGLOADER_ICU)
   set_target_properties(genicu PROPERTIES FOLDER "Library")
 endif()
 
-if(XERCES_USE_MSGLOADER_ICONV)
-  list(APPEND libxerces_c_SOURCES ${msgiconv_sources})
-  list(APPEND libxerces_c_HEADERS ${msgiconv_headers})
+if(XERCES_USE_MSGLOADER_CATALOG)
+  list(APPEND libxerces_c_SOURCES ${msgcatalog_sources})
+  list(APPEND libxerces_c_HEADERS ${msgcatalog_headers})
 
   set(PKGNAME XercesMessages)
 
