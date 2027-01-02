@@ -1116,6 +1116,7 @@ endif()
 if(XERCES_USE_TRANSCODER_GNUICONV)
   list(APPEND libxerces_c_SOURCES ${gnuiconv_sources})
   list(APPEND libxerces_c_HEADERS ${gnuiconv_headers})
+  list(APPEND libxerces_c_DEPS Iconv::Iconv)
 endif()
 
 if(XERCES_USE_TRANSCODER_ICONV)
